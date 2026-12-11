@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="amwal_khulood_pos_sales_dashboard.MultiSelect">
+        <div class="akd-ms" t-ref="root">
+            <button type="button" class="akd-ms-btn" t-on-click="() => state.open = !state.open">
+                <span class="akd-ms-label" t-out="props.label"/>: <b t-out="summary"/>
+                <i class="fa fa-caret-down ms-1"/>
+            </button>
+            <div class="akd-ms-menu" t-if="state.open">
+                <a href="#" class="akd-ms-clear" t-on-click.prevent="clear">Clear selection</a>
+                <label class="akd-ms-opt" t-foreach="props.options" t-as="opt" t-key="opt.id">
+                    <input type="checkbox" t-att-checked="isSelected(opt.id)" t-on-change="() => this.toggle(opt.id)"/>
+                    <span t-out="opt.name"/>
+                </label>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="amwal_khulood_pos_sales_dashboard.Dashboard">
+        <div class="o_akd_dashboard">
+
+            <!-- header + filters -->
+            <div class="akd-header">
+                <div class="akd-title">
+                    <i class="fa fa-bar-chart me-2"/>Al Khulood · POS Sales Dashboard
+                    <span class="akd-range" t-if="state.data" t-out="rangeLabel"/>
+                </div>
+                <div class="akd-filters" t-if="state.options">
+                    <div class="akd-presets">
+                        <button type="button" t-attf-class="akd-chip {{ state.preset === 'yesterday' ? 'active' : '' }}" t-on-click="() => this.applyPreset('yesterday')">Yesterday</button>
+                        <button type="button" t-attf-class="akd-chip {{ state.preset === 'today' ? 'active' : '' }}" t-on-click="() => this.applyPreset('today')">Today</button>
+                        <button type="button" t-attf-class="akd-chip {{ state.preset === 'last7' ? 'active' : '' }}" t-on-click="() => this.applyPreset('last7')">Last 7 days</button>
+                        <button type="button" t-attf-class="akd-chip {{ state.preset === 'month' ? 'active' : '' }}" t-on-click="() => this.applyPreset('month')">This month</button>
+                        <button type="button" t-attf-class="akd-chip {{ state.preset === 'lastmonth' ? 'active' : '' }}" t-on-click="() => this.applyPreset('lastmonth')">Last month</button>
+                    </div>
+                    <div class="akd-dates">
+                        <input type="date" t-model="state.filters.date_from" t-on-change="onDateChange"/>
+                        <span>→</span>
+                        <input type="date" t-model="state.filters.date_to" t-on-change="onDateChange"/>
+                    </div>
+                    <MultiSelect label="'Branch'" options="state.options.branches" selected="state.filters.branch_ids" onChange="(v) => this.setFilter('branch_ids', v)"/>
+                    <MultiSelect label="'POS'" options="tillOptions" selected="state.filters.config_ids" onChange="(v) => this.setFilter('config_ids', v)"/>
+                    <MultiSelect label="'Cashier'" options="state.cashierOptions" selected="state.filters.cashier_keys" onChange="(v) => this.setFilter('cashier_keys', v)"/>
+                    <MultiSelect label="'Category (products)'" options="state.options.categories" selected="state.filters.category_ids" onChange="(v) => this.setFilter('category_ids', v)"/>
+                    <button type="button" class="akd-apply" t-on-click="load" t-att-disabled="state.loading">Apply</button>
+                    <button type="button" class="akd-reset" t-on-click="resetFilters">Reset</button>
+                </div>
+            </div>
+
+            <div class="akd-body">
+                <div class="akd-overlay" t-if="state.loading"><div class="akd-spinner"/> <span>Loading…</span></div>
+
+                <div class="alert alert-danger" t-if="state.error" t-out="state.error"/>
+                <t t-if="state.data">
+                    <div class="alert alert-warning" t-foreach="state.data.warnings" t-as="w" t-key="w_index" t-out="w"/>
+                    <div class="alert alert-info" t-if="isEmpty">No POS sales found for this selection.</div>
+
+                    <!-- KPIs -->
+                    <div class="akd-kpis">
+                        <div class="akd-kpi" t-foreach="kpiCards" t-as="c" t-key="c.title" t-attf-style="border-top-color: {{ c.color }}">
+                            <div class="akd-kpi-icon" t-attf-style="background: {{ c.color }}"><i t-attf-class="fa {{ c.icon }}"/></div>
+                            <div class="akd-kpi-title" t-out="c.title"/>
+                            <div t-attf-class="akd-kpi-value {{ c.small ? 'small' : '' }}" t-out="c.value" t-att-title="c.value"/>
+                            <div class="akd-kpi-sub" t-out="c.sub"/>
+                        </div>
+                    </div>
+
+                    <!-- peak hour + heatmap -->
+                    <div class="akd-grid g-2">
+                        <div class="akd-card">
+                            <div class="akd-card-head">
+                                <span>Peak hour of sales</span>
+                                <div class="akd-toggle">
+                                    <button type="button" t-attf-class="{{ state.peakMetric === 'sales' ? 'active' : '' }}" t-on-click="() => this.setPeakMetric('sales')">Revenue</button>
+                                    <button type="button" t-attf-class="{{ state.peakMetric === 'orders' ? 'active' : '' }}" t-on-click="() => this.setPeakMetric('orders')">Orders</button>
+                                </div>
+                            </div>
+                            <div class="akd-chart"><canvas t-ref="peakChart"/></div>
+                        </div>
+                        <div class="akd-card">
+                            <div class="akd-card-head"><span>Heatmap · hour × weekday</span></div>
+                            <div class="akd-heat-wrap">
+                                <table class="akd-heat">
+                                    <thead>
+                                        <tr>
+                                            <th/>
+                                            <th t-foreach="heatHours" t-as="h" t-key="h" t-out="hourLabel(h)"/>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr t-foreach="weekdays" t-as="wd" t-key="wd_index">
+                                            <th t-out="wd"/>
+                                            <td t-foreach="heatHours" t-as="h" t-key="h" t-att-style="heatStyle(wd_index, h)" t-att-title="heatTitle(wd_index, h)" t-out="heatText(wd_index, h)"/>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- branches -->
+                    <div class="akd-grid g-2">
+                        <div class="akd-card">
+                            <div class="akd-card-head"><span>Sales by branch (split by POS)</span></div>
+                            <div class="akd-chart"><canvas t-ref="branchChart"/></div>
+                        </div>
+                        <div class="akd-card">
+                            <div class="akd-card-head"><span>Branch summary</span></div>
+                            <div class="akd-table-wrap">
+                                <table class="akd-table">
+                                    <thead>
+                                        <tr><th>Branch / POS</th><th class="n">Sales</th><th class="n">Refunds</th><th class="n">Net</th><th class="n">Orders</th><th class="n">Avg</th><th class="n">Peak</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        <t t-foreach="state.data.branches" t-as="b" t-key="b.id">
+                                            <tr class="akd-branch-row">
+                                                <td t-out="b.name"/>
+                                                <td class="n" t-out="fmt(b.sales)"/>
+                                                <td class="n neg" t-out="fmt(b.refunds)"/>
+                                                <td class="n" t-out="fmt(b.net)"/>
+                                                <td class="n" t-out="fmtInt(b.orders)"/>
+                                                <td class="n" t-out="fmt(b.avg_ticket)"/>
+                                                <td class="n" t-out="hourLabel(b.peak_hour)"/>
+                                            </tr>
+                                            <t t-if="b.tills.length > 1">
+                                                <tr class="akd-till-row" t-foreach="b.tills" t-as="t" t-key="t.id">
+                                                    <td t-out="'↳ ' + t.name"/>
+                                                    <td class="n" t-out="fmt(t.sales)"/>
+                                                    <td/><td/>
+                                                    <td class="n" t-out="fmtInt(t.orders)"/>
+                                                    <td/><td/>
+                                                </tr>
+                                            </t>
+                                        </t>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- trend / categories / payments -->
+                    <div class="akd-grid g-3">
+                        <div class="akd-card" t-if="state.data.daily.length > 1">
+                            <div class="akd-card-head"><span>Daily trend</span></div>
+                            <div class="akd-chart"><canvas t-ref="dailyChart"/></div>
+                        </div>
+                        <div class="akd-card">
+                            <div class="akd-card-head"><span>Sales by product category</span></div>
+                            <div class="akd-chart"><canvas t-ref="catChart"/></div>
+                        </div>
+                        <div class="akd-card">
+                            <div class="akd-card-head"><span>Payment methods (incl. VAT)</span></div>
+                            <div class="akd-chart"><canvas t-ref="payChart"/></div>
+                        </div>
+                    </div>
+
+                    <!-- products + cashiers -->
+                    <div class="akd-grid g-2">
+                        <div class="akd-card">
+                            <div class="akd-card-head">
+                                <span>Top selling products</span>
+                                <div class="akd-toggle">
+                                    <button type="button" t-attf-class="{{ state.productMetric === 'revenue' ? 'active' : '' }}" t-on-click="() => this.setProductMetric('revenue')">By revenue</button>
+                                    <button type="button" t-attf-class="{{ state.productMetric === 'qty' ? 'active' : '' }}" t-on-click="() => this.setProductMetric('qty')">By quantity</button>
+                                </div>
+                            </div>
+                            <div class="akd-chart tall"><canvas t-ref="prodChart"/></div>
+                        </div>
+                        <div class="akd-card">
+                            <div class="akd-card-head"><span>Top 15 products</span></div>
+                            <div class="akd-table-wrap">
+                                <table class="akd-table">
+                                    <thead><tr><th>#</th><th>Product</th><th class="n">Qty</th><th class="n">Revenue (ex-VAT)</th><th class="n">Share %</th></tr></thead>
+                                    <tbody>
+                                        <tr t-foreach="products" t-as="p" t-key="p.id">
+                                            <td t-out="p_index + 1"/>
+                                            <td t-out="p.name"/>
+                                            <td class="n" t-out="fmtQty(p.qty)"/>
+                                            <td class="n" t-out="fmt(p.revenue)"/>
+                                            <td class="n" t-out="p.share"/>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="akd-grid g-2">
+                        <div class="akd-card">
+                            <div class="akd-card-head"><span>Cashier ranking</span></div>
+                            <div class="akd-chart tall"><canvas t-ref="cashChart"/></div>
+                        </div>
+                        <div class="akd-card">
+                            <div class="akd-card-head">
+                                <span>Sessions</span>
+                                <small class="text-muted" t-if="state.data.sessions_truncated">Showing latest 300</small>
+                            </div>
+                            <div class="akd-table-wrap tall">
+                                <table class="akd-table">
+                                    <thead><tr><th>Session</th><th>POS</th><th>Opened</th><th>Closed</th><th class="n">Orders</th><th class="n">Sales</th><th class="n">Refunds</th></tr></thead>
+                                    <tbody>
+                                        <tr t-foreach="state.data.sessions" t-as="s" t-key="s.id">
+                                            <td t-out="s.name" t-att-title="s.user"/>
+                                            <td t-out="s.till"/>
+                                            <td t-out="s.start"/>
+                                            <td t-out="s.stop || 'open'"/>
+                                            <td class="n" t-out="fmtInt(s.orders)"/>
+                                            <td class="n" t-out="fmt(s.sales)"/>
+                                            <td class="n neg" t-out="fmt(s.refunds)"/>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="akd-foot">
+                        Hours are in <t t-out="state.options.tz"/> time. Sales are ex-VAT, excluding refund orders; refunds are shown separately.
+                        Orders after midnight belong to the session's opening day.
+                    </div>
+                </t>
+            </div>
+        </div>
+    </t>
+
+</templates>
