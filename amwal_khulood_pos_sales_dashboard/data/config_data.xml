@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="param_timezone" model="ir.config_parameter">
+        <field name="key">amwal_khulood_pos_dashboard.timezone</field>
+        <field name="value">Asia/Bahrain</field>
+    </record>
+    <!-- pos.config ids hidden from the dashboard: 14 = "Sales" at MAIN STORE (not a retail branch) -->
+    <record id="param_exclude_config_ids" model="ir.config_parameter">
+        <field name="key">amwal_khulood_pos_dashboard.exclude_config_ids</field>
+        <field name="value">14</field>
+    </record>
+</odoo>
